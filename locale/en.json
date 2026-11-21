@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Zip verify",
+    "description": "Check that a delivery zip really round-trips: every entry inflates, CRCs match, contents equal the source directory, and entry names decode correctly. Adds zip_verify and zip_list."
+  }
+}

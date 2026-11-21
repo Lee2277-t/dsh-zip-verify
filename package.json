@@ -1,0 +1,16 @@
+{
+  "name": "dsh-zip-verify",
+  "version": "1.0.0",
+  "description": "Verify a delivery zip round-trips: decompresses every entry, checks CRC32, compares against a source directory by hash, and reports entry-name encoding risks instead of trusting an external unzip.",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
+  "files": ["index.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md", "LICENSE"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dependencies": { "@deepseek-ai/schemastery": "^3.18.1" },
+  "peerDependencies": { "@deepseek-ai/dsh-tools": ">=0.1.0-rc.7" },
+  "peerDependenciesMeta": { "@deepseek-ai/dsh-tools": { "optional": true } },
+  "keywords": ["dsh-plugin", "zip", "archive", "verify", "encoding"],
+  "license": "AGPL-3.0-only",
+  "repository": { "type": "git", "url": "git+https://github.com/Lee2277-t/dsh-zip-verify.git" }
+}

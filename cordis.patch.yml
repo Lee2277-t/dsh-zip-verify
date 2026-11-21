@@ -1,0 +1,6 @@
+# dsh-zip-verify bundle patch: mounts the plugin into the host profile.
+- insert:
+    - id: zip-verify
+      name: 'dsh-zip-verify'
+      config:
+        hash: sha256
