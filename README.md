@@ -1,5 +1,29 @@
 # dsh-zip-verify
 
+[![CI](https://github.com/Lee2277-t/dsh-zip-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/Lee2277-t/dsh-zip-verify/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**English:** [full English README](README.en.md) · **中文:** 本页 · [Releases](https://github.com/Lee2277-t/dsh-zip-verify/releases)
+
+## What it does
+
+Verify that a delivery zip really round-trips: every entry inflates, CRC32 values match, contents equal a source directory by hash, and entry names decode correctly. It reads the zip central directory directly instead of trusting an external unzip.
+
+## Install
+
+```bash
+dsh plugin add github:Lee2277-t/dsh-zip-verify
+```
+
+## 30-second example
+
+```text
+zip_verify D:\build\delivery.zip
+4 entries · verdict: PASS · CRC32 all match · source directory identical
+```
+
+---
+
 交付包打出来之后，验证它真的能原样还原。
 
 ## 为什么
