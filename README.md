@@ -81,4 +81,4 @@ hash: sha256        # 对账哈希，也可用 md5
 
 ## 许可
 
-AGPL-3.0-only。
+MIT。
