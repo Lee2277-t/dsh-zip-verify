@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: syntax check
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Include *.js,*.mjs -File |
+            Where-Object { $_.FullName -notmatch 'node_modules' } |
+            ForEach-Object {
+              node --check $_.FullName
+              if ($LASTEXITCODE -ne 0) { $bad = 1; Write-Host "FAIL $($_.FullName)" }
+            }
+          if ($bad -ne 0) { exit 1 }
+      - name: package.json files exist
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          foreach ($f in $pkg.files) {
+            if (-not (Test-Path $f)) { throw "missing path declared in package.json files: $f" }
+          }
+          Write-Host "package.json files ok"
