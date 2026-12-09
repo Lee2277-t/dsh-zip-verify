@@ -37,3 +37,7 @@ jobs:
             if (-not (Test-Path $f)) { throw "missing path declared in package.json files: $f" }
           }
           Write-Host "package.json files ok"
+
+      - name: package shape tests
+        shell: pwsh
+        run: node --test "test/*.test.mjs"
