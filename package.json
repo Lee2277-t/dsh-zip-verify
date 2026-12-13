@@ -1,6 +1,6 @@
 {
   "name": "dsh-zip-verify",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Verify a delivery zip round-trips: decompresses every entry, checks CRC32, compares against a source directory by hash, and reports entry-name encoding risks instead of trusting an external unzip.",
   "type": "module",
   "main": "index.js",
@@ -15,7 +15,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {

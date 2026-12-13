@@ -112,9 +112,18 @@ async function main () {
       name: tool && tool.name,
       hasExecute: typeof (tool && tool.execute) === 'function',
       hasDescription: typeof (tool && tool.description) === 'string' && tool.description.length > 0,
+      description: typeof (tool && tool.description) === 'string' ? tool.description : '',
       paramKeys: Object.keys(params),
       requiredParams: Object.keys(params).filter((key) => params[key] && params[key].required === true),
       paramTypes: Object.fromEntries(Object.entries(params).map(([key, value]) => [key, (value && value.type) || null])),
+      paramSpecs: Object.fromEntries(Object.entries(params).map(([key, value]) => [key, value ? {
+        type: value.type ?? null,
+        required: value.required === true,
+        minimum: value.minimum ?? null,
+        maximum: value.maximum ?? null,
+        default: value.default ?? null,
+        description: typeof value.description === 'string' ? value.description : '',
+      } : null])),
       outputSchemaType: (tool && tool.output && tool.output.schema && tool.output.schema.type) || null,
       renderProbe,
       renderThrew,
@@ -361,7 +370,7 @@ test('apply(ctx) 注册两个工具，参数/输出 schema 形状正确', (t) =>
   }
 
   const verify = report.tools.find((tool) => tool.name === 'zip_verify')
-  assert.deepEqual(verify.paramKeys.sort(), ['hash', 'sourceDir', 'zipPath'], 'zip_verify 应接受 zipPath/sourceDir/hash')
+  assert.deepEqual(verify.paramKeys.sort(), ['hash', 'maxFindings', 'sourceDir', 'zipPath'], 'zip_verify 应接受 zipPath/sourceDir/hash/maxFindings')
   const list = report.tools.find((tool) => tool.name === 'zip_list')
   assert.deepEqual(list.paramKeys, ['zipPath'], 'zip_list 只接受 zipPath')
 })
@@ -629,6 +638,154 @@ test('zip_verify 哈希算法可配置：args.hash 与 config.hash 都生效', (
   assert.match(fromArgs, /verdict: FAIL/, '内容不一致要 FAIL')
   assert.match(fromArgs, /sha256/, 'args.hash 应覆盖 config.hash')
   assert.ok(!fromArgs.includes('md5'), 'args.hash = sha256 时不该再出现 md5')
+})
+
+// ------------------------------------------------------------ maxFindings（报告截断上限）
+
+// 报告里「问题」条目行：缩进 + 标记 + 名字（- / ≠ / +）。
+// 注意条目自己带 2 个空格缩进，渲染时又补了 2 个，所以这里是 4 个空格。
+function countProblemItems (text) {
+  return (text.match(/^ +(?:-|≠|\+) /gm) ?? []).length
+}
+
+test('zip_verify 声明 maxFindings 参数：integer、1..500、默认 40，描述里说明截断', (t) => {
+  const report = runPlugin(makeWorkdir(t))
+  const verify = report.tools.find((tool) => tool.name === 'zip_verify')
+  const spec = verify.paramSpecs.maxFindings
+  assert.ok(spec, 'zip_verify 必须声明 maxFindings 参数，否则用户改不了上限')
+  assert.equal(spec.type, 'integer', 'maxFindings 应是 integer')
+  assert.equal(spec.minimum, 1, 'maxFindings 下界应为 1')
+  assert.equal(spec.maximum, 500, 'maxFindings 上界应为 500')
+  assert.equal(spec.default, 40, 'maxFindings 默认值应保持改造前的 40')
+  assert.equal(spec.required, false, 'maxFindings 不该是必填')
+  assert.match(spec.description, /1-500/, '参数描述应写明取值范围')
+  assert.match(spec.description, /truncated/, '参数描述应说明超出后报告会标注截断')
+  assert.match(spec.description, /totalFindings/, '参数描述应说明会给出完整总数')
+  assert.match(verify.description, /maxFindings/, '工具描述应提到 maxFindings，否则用户不知道有这个旋钮')
+})
+
+test('zip_verify 未触发截断：truncated: false，totalFindings 是完整数，条目全部列出', (t) => {
+  const dir = makeWorkdir(t)
+  const src = writeSources(path.join(dir, 'src'), { 'a.txt': 'src-a', 'b.txt': 'src-b' })
+  const zipPath = writeZip(path.join(dir, 'two-defects.zip'), [
+    { name: 'a.txt', data: 'zip-a' },
+    { name: 'b.txt', data: 'zip-b' },
+  ])
+
+  const text = textOf(runPlugin(dir, {
+    calls: [{ tool: 'zip_verify', label: 'verify', args: { zipPath, sourceDir: src } }],
+  }), 'verify')
+
+  assert.match(text, /verdict: FAIL/, '两处内容不一致要 FAIL')
+  assert.match(text, /## 截断/, '报告应始终带截断小节，人和脚本都能读到')
+  assert.match(text, /truncated: false/, `2 条远没到默认上限 40，不该标成截断：\n${text}`)
+  assert.match(text, /totalFindings: 2\b/, 'totalFindings 应等于真实发现数 2')
+  assert.match(text, /maxFindings: 40\b/, '默认上限应回显为 40')
+  assert.equal(countProblemItems(text), 2, '两条差异都该列出来')
+  assert.doesNotMatch(text, /未列出/, '没截断就不该出现「未列出」')
+})
+
+test('zip_verify 超过默认上限（60 条差异）：truncated: true，只列 40 条，totalFindings 仍是 60', (t) => {
+  const dir = makeWorkdir(t)
+  const count = 60
+  const srcFiles = {}
+  const zipFiles = []
+  for (let i = 0; i < count; i++) {
+    const name = `f${String(i).padStart(2, '0')}.txt`
+    srcFiles[name] = `src-${i}`
+    zipFiles.push({ name, data: `zip-${i}` })
+  }
+  const src = writeSources(path.join(dir, 'src'), srcFiles)
+  const zipPath = writeZip(path.join(dir, 'many-defects.zip'), zipFiles)
+
+  const text = textOf(runPlugin(dir, {
+    calls: [{ tool: 'zip_verify', label: 'verify', args: { zipPath, sourceDir: src } }],
+  }), 'verify')
+
+  const listed = countProblemItems(text)
+  assert.match(text, /verdict: FAIL/, '60 处内容不一致要 FAIL')
+  assert.match(text, /truncated: true/, '60 条超过默认上限 40，必须标成截断')
+  assert.match(text, /totalFindings: 60\b/, 'totalFindings 必须是被截断前的完整数 60')
+  assert.match(text, /maxFindings: 40\b/, '应回显生效的上限 40')
+  assert.equal(listed, 40, `截断后只该列前 40 条，实际列了 ${listed} 条`)
+  assert.match(text, /另有 20 条未列出/, '应说明还有多少条没列出来')
+})
+
+test('zip_verify maxFindings 参数与 Config 都生效：可小到 1，参数优先于 Config', (t) => {
+  const dir = makeWorkdir(t)
+  const src = writeSources(path.join(dir, 'src'), {
+    'a.txt': 'src-a', 'b.txt': 'src-b', 'c.txt': 'src-c',
+  })
+  const zipPath = writeZip(path.join(dir, 'three-defects.zip'), [
+    { name: 'a.txt', data: 'zip-a' },
+    { name: 'b.txt', data: 'zip-b' },
+    { name: 'c.txt', data: 'zip-c' },
+  ])
+
+  const report = runPlugin(dir, {
+    config: { maxFindings: 2 },
+    calls: [
+      { tool: 'zip_verify', label: 'from-config', args: { zipPath, sourceDir: src } },
+      { tool: 'zip_verify', label: 'from-args', args: { zipPath, sourceDir: src, maxFindings: 1 } },
+      { tool: 'zip_verify', label: 'arg-wins', args: { zipPath, sourceDir: src, maxFindings: 3 } },
+    ],
+  })
+
+  const fromConfig = textOf(report, 'from-config')
+  assert.match(fromConfig, /truncated: true/, '3 条差异配 Config.maxFindings=2 应截断')
+  assert.match(fromConfig, /totalFindings: 3\b/, 'Config 路径也要给出完整总数')
+  assert.match(fromConfig, /maxFindings: 2\b/, 'Config.maxFindings=2 应生效')
+  assert.equal(countProblemItems(fromConfig), 2, `Config.maxFindings=2 只该列 2 条`)
+
+  const fromArgs = textOf(report, 'from-args')
+  assert.match(fromArgs, /truncated: true/, 'maxFindings=1 且 3 条差异应截断')
+  assert.match(fromArgs, /totalFindings: 3\b/, 'maxFindings=1 时总数仍是 3')
+  assert.match(fromArgs, /maxFindings: 1\b/, 'maxFindings=1 应生效')
+  assert.equal(countProblemItems(fromArgs), 1, 'maxFindings=1 只该列 1 条')
+  assert.match(fromArgs, /另有 2 条未列出/, '应说明还有 2 条没列出来')
+
+  // args.maxFindings=3 覆盖 Config.maxFindings=2，此时正好不截断
+  const argWins = textOf(report, 'arg-wins')
+  assert.match(argWins, /maxFindings: 3\b/, 'args 应覆盖 Config')
+  assert.match(argWins, /truncated: false/, '上限 3 正好装下 3 条差异，不该截断')
+  assert.equal(countProblemItems(argWins), 3, '3 条差异都该列出来')
+})
+
+test('zip_verify maxFindings 非法值（0 / 负数 / 非数字 / 小数 / 超上限）返回可读 ERROR 且不抛', (t) => {
+  const dir = makeWorkdir(t)
+  const zipPath = writeZip(path.join(dir, 'ok.zip'), [{ name: 'a.txt', data: 'a' }])
+
+  const report = runPlugin(dir, {
+    calls: [
+      { tool: 'zip_verify', label: 'zero', args: { zipPath, maxFindings: 0 } },
+      { tool: 'zip_verify', label: 'negative', args: { zipPath, maxFindings: -5 } },
+      { tool: 'zip_verify', label: 'not-a-number', args: { zipPath, maxFindings: 'abc' } },
+      { tool: 'zip_verify', label: 'fraction', args: { zipPath, maxFindings: 1.5 } },
+      { tool: 'zip_verify', label: 'too-large', args: { zipPath, maxFindings: 501 } },
+      { tool: 'zip_verify', label: 'boolean', args: { zipPath, maxFindings: true } },
+      { tool: 'zip_verify', label: 'object', args: { zipPath, maxFindings: { n: 3 } } },
+    ],
+  })
+
+  for (const label of ['zero', 'negative', 'not-a-number', 'fraction', 'too-large', 'boolean', 'object']) {
+    const text = errorTextOf(report, label)
+    assert.match(text, /maxFindings/, `${label} 的错误信息应点名 maxFindings，实际：\n${text}`)
+    assert.match(text, /1 到 500 之间的整数/, `${label} 的错误信息应说清取值范围，实际：\n${text}`)
+  }
+  assert.match(errorTextOf(report, 'zero'), /收到 0/, '应回显收到的值 0')
+  assert.match(errorTextOf(report, 'not-a-number'), /收到 "abc"/, '应回显收到的非数字值')
+  assert.match(errorTextOf(report, 'too-large'), /收到 501/, '应回显收到的超上限值')
+
+  // 合法的字符串数字仍按数字处理（宿主传来的参数未必总是 number）
+  const numericString = runPlugin(makeWorkdir(t), {
+    calls: [
+      { tool: 'zip_verify', label: 'numeric-string', args: { zipPath, maxFindings: '2' } },
+    ],
+  })
+  const okText = textOf(numericString, 'numeric-string')
+  assert.match(okText, /maxFindings: 2\b/, '数字字符串 "2" 应被接受')
+  assert.match(okText, /truncated: false/, '干净包没有发现，不该截断')
+  assert.match(okText, /totalFindings: 0\b/, '干净包 totalFindings 应为 0')
 })
 
 // ------------------------------------------------------------ 错误输入（不许抛未捕获异常）

@@ -21,9 +21,37 @@ export const name = 'zip-verify'
 export const inject = ['tools']
 
 export const Config = Schema.object({
-  maxFindings: Schema.number().default(40).description('每类问题最多列出的条数。'),
+  maxFindings: Schema.number().default(40).min(1).max(500)
+    .description('问题和差异最多列出的条数（1-500，默认 40）。超出后报告只保留前 N 条，并标注截断总数。'),
   hash: Schema.string().default('sha256').description('对账用的哈希算法：sha256 或 md5。'),
 })
+
+// 报告里「问题」条目的上限：以前写死成 40，用户改不了，被截断了也看不出来。
+// 现在由工具参数 maxFindings 决定，Config 里的同名配置是兜底默认值，两者共用这一组常量。
+const DEFAULT_MAX_FINDINGS = 40
+const MAX_FINDINGS_CAP = 500
+
+function describeValue(value) {
+  return typeof value === 'string' ? JSON.stringify(value) : String(value)
+}
+
+// 显式传入的上限必须读得懂：
+//   1..500 的整数        -> 用它
+//   undefined / null     -> 视为「没传」，交给 Config 或内置默认值
+//   0 / 负数 / 小数 / 非数字 -> 返回 error，由调用方落成 ERROR 文本
+// 一个可选参数不该让工具抛异常，所以这里只返回结果，不 throw。
+function readMaxFindings(raw, field = 'maxFindings') {
+  if (raw === undefined || raw === null) return { value: null }
+  let n = raw
+  if (typeof n === 'string' && /^[+-]?\d+$/.test(n.trim())) n = Number(n.trim())
+  if (typeof n !== 'number' || !Number.isInteger(n)) {
+    return { error: `${field} 必须是 1 到 ${MAX_FINDINGS_CAP} 之间的整数，收到 ${describeValue(raw)}` }
+  }
+  if (n < 1 || n > MAX_FINDINGS_CAP) {
+    return { error: `${field} 必须是 1 到 ${MAX_FINDINGS_CAP} 之间的整数，收到 ${n}` }
+  }
+  return { value: n }
+}
 
 // ---------------------------------------------------------------- CRC32
 
@@ -241,7 +269,9 @@ function normalizeTop(archiveNames, sourceNames) {
 }
 
 function verify(input) {
-  const limit = 40
+  const limit = Number.isInteger(input.maxFindings) && input.maxFindings >= 1
+    ? Math.min(input.maxFindings, MAX_FINDINGS_CAP)
+    : DEFAULT_MAX_FINDINGS
   const algo = input.hash === 'md5' ? 'md5' : 'sha256'
   const zipPath = path.resolve(input.zipPath)
   const lines = []
@@ -257,6 +287,19 @@ function verify(input) {
   const problems = []
   const notes = []
 
+  // 问题条目统一走 addProblem：totalFindings 是真实发现的总数（不受上限影响），
+  // printedFindings 是真正写进报告的条数。两者不等即为截断，报告末尾会明确写出来。
+  // 各类问题的汇总行（「N 个源文件不在包里：」）不算条目，只用来交代这一类有多少。
+  let totalFindings = 0
+  let printedFindings = 0
+  const addProblem = (line) => {
+    totalFindings++
+    if (printedFindings < limit) {
+      problems.push(line)
+      printedFindings++
+    }
+  }
+
   // 1. 逐条目 CRC 与解压
   let crcFail = 0
   let inflateFail = 0
@@ -267,15 +310,16 @@ function verify(input) {
       data = readEntryData(zip, e)
     } catch (err) {
       inflateFail++
-      if (problems.length < limit) problems.push(`解压失败 ${e.name}：${err.message}`)
+      addProblem(`解压失败 ${e.name}：${err.message}`)
       continue
     }
-    if (crc32(data) !== e.crc) {
+    const actualCrc = crc32(data)
+    if (actualCrc !== e.crc) {
       crcFail++
-      if (problems.length < limit) problems.push(`CRC 不符 ${e.name}（记录 ${e.crc.toString(16)}，实际 ${crc32(data).toString(16)}）`)
+      addProblem(`CRC 不符 ${e.name}（记录 ${e.crc.toString(16)}，实际 ${actualCrc.toString(16)}）`)
     }
     if (data.length !== e.uncompSize) {
-      if (problems.length < limit) problems.push(`解压后大小不符 ${e.name}（记录 ${e.uncompSize}，实际 ${data.length}）`)
+      addProblem(`解压后大小不符 ${e.name}（记录 ${e.uncompSize}，实际 ${data.length}）`)
     }
     if (input.sourceDir) hashes.set(e.name, crypto.createHash(algo).update(data).digest('hex'))
   }
@@ -316,20 +360,20 @@ function verify(input) {
 
     if (missing.length) {
       problems.push(`${missing.length} 个源文件不在包里：`)
-      for (const m of missing.slice(0, limit)) problems.push(`  - ${m}`)
+      for (const m of missing) addProblem(`  - ${m}`)
     }
     if (diff.length) {
       problems.push(`${diff.length} 个文件内容不一致（${algo}）：`)
-      for (const d of diff.slice(0, limit)) problems.push(`  ≠ ${d}`)
+      for (const d of diff) addProblem(`  ≠ ${d}`)
     }
     if (extra.length) {
       problems.push(`${extra.length} 个包内文件在源目录里找不到：`)
-      for (const x of extra.slice(0, limit)) problems.push(`  + ${x}`)
+      for (const x of extra) addProblem(`  + ${x}`)
     }
     lines.push(`源目录 : ${srcDir}（${src.size} 个文件）`)
   }
 
-  const pass = problems.length === 0 && files.length > 0
+  const pass = totalFindings === 0 && files.length > 0
 
   lines.unshift(`zip_verify ${zipPath}`)
   lines.splice(1, 0, `${files.length} entries · ${fmtBytes(zip.entries.reduce((s, e) => s + e.uncompSize, 0))} 解压后 · verdict: ${pass ? 'PASS' : 'FAIL'}`)
@@ -354,7 +398,19 @@ function verify(input) {
     lines.push('  无 ✅')
   }
 
-  return { ok: pass, text: lines.join('\n') }
+  // 截断是显式的：不管有没有截断，这三行都会输出，脚本和人都能读到真实总数。
+  const truncated = totalFindings > printedFindings
+  lines.push('')
+  lines.push('## 截断')
+  lines.push(`  truncated: ${truncated}`)
+  lines.push(`  totalFindings: ${totalFindings}`)
+  lines.push(`  maxFindings: ${limit}`)
+  if (truncated) {
+    lines.push(`  只保留前 ${printedFindings} 条，另有 ${totalFindings - printedFindings} 条未列出；`)
+    lines.push(`  调大 maxFindings 可看到更多（1-${MAX_FINDINGS_CAP}，默认 ${DEFAULT_MAX_FINDINGS}）。`)
+  }
+
+  return { ok: pass, text: lines.join('\n'), truncated, totalFindings, maxFindings: limit }
 }
 
 function listZip(file) {
@@ -382,21 +438,43 @@ function registerVerify(ctx, config) {
         'and compares each file against a source directory by hash. Reports entry-name encoding ' +
         'risks (unflagged UTF-8, or names that only decode as GBK) instead of trusting an external ' +
         'unzip tool, which is what turns a perfectly good Compress-Archive output into mojibake. ' +
-        'Use before handing a build to someone else.',
+        'Use before handing a build to someone else. ' +
+        'maxFindings (1-500, default 40) caps how many problem lines are printed; when the report is ' +
+        'truncated it says so with truncated: true and totalFindings, so a cut-off list is never silent.',
       parameters: {
         zipPath: { type: 'string', required: true, description: '要验证的 zip 路径。' },
         sourceDir: { type: 'string', description: '源目录；给了就逐文件对账，不给只做 CRC 与编码检查。' },
         hash: { type: 'string', description: '对账哈希：sha256（默认）或 md5。' },
+        maxFindings: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 500,
+          default: 40,
+          description:
+            '问题和差异最多列出的条数（1-500，默认 40）。超出后报告只保留前 N 条，' +
+            '并在「## 截断」里输出 truncated: true 与 totalFindings（截断前的完整总数）。',
+        },
       },
       output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
       async execute(args) {
         if (!args.zipPath) return 'ERROR: zipPath is required.'
+        // 上限的优先级：工具参数 -> Config.maxFindings -> 内置默认值。
+        // 非法值一律落成可读的 ERROR 文本，不抛异常。
+        const fromArgs = readMaxFindings(args.maxFindings)
+        if (fromArgs.error) return `ERROR: ${fromArgs.error}`
+        let maxFindings = fromArgs.value
+        if (maxFindings === null) {
+          const fromConfig = readMaxFindings(config?.maxFindings, 'config.maxFindings')
+          if (fromConfig.error) return `ERROR: ${fromConfig.error}`
+          maxFindings = fromConfig.value
+        }
         const zipPath = String(args.zipPath).replace(/^~/, process.env.USERPROFILE ?? '')
         if (!fs.existsSync(zipPath)) return `ERROR: 文件不存在: ${zipPath}`
         return verify({
           zipPath,
           sourceDir: args.sourceDir ? String(args.sourceDir).replace(/^~/, process.env.USERPROFILE ?? '') : null,
-          hash: args.hash ?? config.hash ?? 'sha256',
+          hash: args.hash ?? config?.hash ?? 'sha256',
+          maxFindings,
         }).text
       },
     }),

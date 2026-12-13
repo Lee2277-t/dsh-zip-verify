@@ -55,6 +55,11 @@ zip_verify D:\build\delivery.zip
 
 ## 问题
   无 ✅
+
+## 截断
+  truncated: false
+  totalFindings: 0
+  maxFindings: 40
 ```
 
 给 `sourceDir` 就逐文件对账：
@@ -63,9 +68,34 @@ zip_verify D:\build\delivery.zip
 ## 问题
   1 个文件内容不一致（sha256）：
     ≠ js/app.js
+
+## 截断
+  truncated: false
+  totalFindings: 1
+  maxFindings: 40
 ```
 
 四类问题分别报：缺文件、多文件、内容不一致、CRC 不符。
+
+超过 `maxFindings` 条时不会闷声截断，报告里直接写明：
+
+```
+## 截断
+  truncated: true
+  totalFindings: 60
+  maxFindings: 40
+  只保留前 40 条，另有 20 条未列出；
+  调大 maxFindings 可看到更多（1-500，默认 40）。
+```
+
+#### 参数
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `zipPath` | string | —（必填） | 要验证的 zip 路径。 |
+| `sourceDir` | string | — | 源目录；给了就逐文件对账，不给只做 CRC 与编码检查。 |
+| `hash` | string | `sha256` | 对账哈希：`sha256` 或 `md5`。 |
+| `maxFindings` | integer | `40` | 问题和差异最多列出的条数，范围 1-500。超出后报告只保留前 N 条，并在 `## 截断` 里输出 `truncated: true` 与 `totalFindings`（截断前的完整总数）。 |
 
 ### `zip_list`
 
@@ -95,6 +125,7 @@ dsh plugin add github:Lee2277-t/dsh-zip-verify
 
 ```yaml
 hash: sha256        # 对账哈希，也可用 md5
+maxFindings: 40     # 报告里最多列出多少条问题和差异（1-500）；工具参数同名时以参数为准
 ```
 
 ## 限制
@@ -102,6 +133,7 @@ hash: sha256        # 对账哈希，也可用 md5
 - 只读：不创建、不修改 zip。
 - 不支持分卷压缩包。
 - 加密条目无法校验（会报解压失败，不会误判为通过）。
+- 报告里的问题和差异超过 `maxFindings` 时只列前 N 条，但会在 `## 截断` 里给出 `totalFindings` 完整总数，不会静默截断。
 
 ## 许可
 
