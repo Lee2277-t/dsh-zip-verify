@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: install dependencies
+        shell: pwsh
+        run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: syntax check
         shell: pwsh
         run: |
