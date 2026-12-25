@@ -1,20 +1,31 @@
-# dsh-zip-verify
+# zip-verify
 
-[![CI](https://github.com/Lee2277-t/dsh-zip-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/Lee2277-t/dsh-zip-verify/actions/workflows/ci.yml)
+[![CI](https://github.com/Lee2277-t/zip-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/Lee2277-t/zip-verify/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> Formerly `dsh-zip-verify` (npm package name `dsh-zip-verify` is preserved for compatibility; GitHub redirects the old URL automatically).
 
 English | [中文](README.md)
 
 Check that a delivery zip really round-trips: every entry inflates, CRC32 values match, contents equal a source directory by hash, and entry names decode correctly — by reading the zip central directory directly instead of trusting an external unzip.
 
-## Why
+## Universal MCP Server (Antigravity / Claude Code / Codex / Cursor / OpenCode / DSH)
 
-`Compress-Archive` writes UTF-8 entry names but often omits the UTF-8 flag, so older unzip tools decode them with the system code page and print mojibake. The archive is fine; the reader is wrong. This plugin reads each entry's flag bits and decides the encoding itself, so no intermediary can distort the result.
+```json
+{
+  "mcpServers": {
+    "zip-verify": {
+      "command": "node",
+      "args": ["/path/to/zip-verify/bin/mcp-server.mjs"]
+    }
+  }
+}
+```
 
-## Install
+## DSH Plugin Install
 
 ```bash
-dsh plugin add github:Lee2277-t/dsh-zip-verify
+dsh plugin add github:Lee2277-t/zip-verify
 ```
 
 ## Usage

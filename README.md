@@ -1,18 +1,33 @@
-# dsh-zip-verify
+# zip-verify
 
-[![CI](https://github.com/Lee2277-t/dsh-zip-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/Lee2277-t/dsh-zip-verify/actions/workflows/ci.yml)
+[![CI](https://github.com/Lee2277-t/zip-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/Lee2277-t/zip-verify/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**English:** [full English README](README.en.md) · **中文:** 本页 · [Releases](https://github.com/Lee2277-t/dsh-zip-verify/releases)
+> 原名 `dsh-zip-verify`（npm 包名 `dsh-zip-verify` 保持兼容，旧 GitHub 地址自动 301 跳转）。
+
+**English:** [full English README](README.en.md) · **中文:** 本页 · [Releases](https://github.com/Lee2277-t/zip-verify/releases)
 
 ## What it does
 
-Verify that a delivery zip really round-trips: every entry inflates, CRC32 values match, contents equal a source directory by hash, and entry names decode correctly. It reads the zip central directory directly instead of trusting an external unzip.
+Verify that a delivery zip really round-trips: every entry inflates, CRC32 values match, contents equal a source directory by hash, and entry names decode correctly. It reads the zip central directory directly instead of trusting an external unzip. Works across **all AI harnesses** via stdio MCP (`bin/mcp-server.mjs`) and as a DSH plugin.
 
-## Install
+## 全宿主 MCP 接入
+
+```json
+{
+  "mcpServers": {
+    "zip-verify": {
+      "command": "node",
+      "args": ["/path/to/zip-verify/bin/mcp-server.mjs"]
+    }
+  }
+}
+```
+
+## Install (DSH plugin)
 
 ```bash
-dsh plugin add github:Lee2277-t/dsh-zip-verify
+dsh plugin add github:Lee2277-t/zip-verify
 ```
 
 ## 30-second example

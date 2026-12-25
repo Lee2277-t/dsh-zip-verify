@@ -1,16 +1,22 @@
 {
   "name": "dsh-zip-verify",
-  "version": "1.0.1",
-  "description": "Verify a delivery zip round-trips: decompresses every entry, checks CRC32, compares against a source directory by hash, and reports entry-name encoding risks instead of trusting an external unzip.",
+  "version": "1.1.0",
+  "description": "Verify a delivery zip round-trips (universal stdio MCP server + DSH plugin): decompresses every entry, checks CRC32, compares against a source directory by hash, and reports entry-name encoding risks instead of trusting an external unzip.",
   "type": "module",
+  "bin": {
+    "zip-verify-mcp": "./bin/mcp-server.mjs"
+  },
   "main": "index.js",
   "exports": {
     ".": "./index.js",
+    "./verify": "./lib/verify.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "bin",
+    "lib",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -44,7 +50,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Lee2277-t/dsh-zip-verify.git"
+    "url": "git+https://github.com/Lee2277-t/zip-verify.git"
   },
   "engines": {
     "dsh": ">=0.2.1-0"

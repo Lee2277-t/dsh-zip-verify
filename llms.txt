@@ -1,0 +1,11 @@
+# zip-verify
+
+> Zero-dependency delivery ZIP verifier (formerly `dsh-zip-verify`, npm name `dsh-zip-verify` preserved). Reads the ZIP central directory directly to check CRC32, Zip64, UTF-8/GBK entry-name encoding risks, and optional source-directory hashes without extracting to disk. Works across **all AI harnesses** via stdio MCP (`bin/mcp-server.mjs`) and as a DeepSeek Harness (DSH) plugin.
+
+## Entrypoints
+
+- **Universal MCP Server (Antigravity / Claude Code / Codex / Cursor / OpenCode / Windsurf / Cline / DSH)**: `node bin/mcp-server.mjs`
+  - Supports stdio JSON-RPC 2.0 (NDJSON and `Content-Length` framing).
+  - Exposes `zip_verify` and `zip_list`.
+- **DSH Plugin**: `dsh plugin add github:Lee2277-t/zip-verify`
+- **Tests**: `node --test "test/*.test.mjs"`
