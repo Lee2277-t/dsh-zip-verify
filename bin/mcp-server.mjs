@@ -7,7 +7,7 @@ import os from 'node:os'
 import { listZip, readMaxFindings, verifyZip } from '../lib/verify.js'
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
-const SERVER_INFO = { name: 'zip-verify', version: '1.1.0' }
+const SERVER_INFO = { name: 'zip-verify', version: '1.1.1' }
 const MAX_FRAME_BYTES = 8 * 1024 * 1024
 
 const expandHome = (p) => String(p).replace(/^~/, process.env.USERPROFILE ?? os.homedir())

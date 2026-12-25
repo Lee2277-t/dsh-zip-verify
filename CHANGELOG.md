@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- 修复纯 ASCII 条目名在未置位 UTF-8 标志位（`0x0800`）时被误报为 `utf-8 (recovered)` 编码风险的问题；按 ZIP 规范仅对含非 ASCII 字节的未标记条目给出提示。
+
 ## 1.1.0
 
 - 抽离零依赖核心模块 `lib/verify.js`，新增全宿主通用 stdio MCP 服务（`bin/mcp-server.mjs` + `server.json` + `llms.txt`），支持 NDJSON 与 `Content-Length` 双帧格式，可直接接入 Antigravity / Claude Code / Codex / Cursor / OpenCode / Windsurf / Cline / DSH。

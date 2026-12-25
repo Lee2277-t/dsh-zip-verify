@@ -1,6 +1,6 @@
 {
   "name": "dsh-zip-verify",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Verify a delivery zip round-trips (universal stdio MCP server + DSH plugin): decompresses every entry, checks CRC32, compares against a source directory by hash, and reports entry-name encoding risks instead of trusting an external unzip.",
   "type": "module",
   "bin": {
